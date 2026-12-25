@@ -729,9 +729,9 @@ pub struct Message {
     /// review). False again once it is handed to a run to be sent, and for a copy of it.
     #[serde(skip_serializing_if = "is_false")]
     pub sent_kept: bool,
-    /// The account that sent it, of a message kept as sent ([`Message::sent_kept`]) that was moved
-    /// to another account since ([`Message::lies_in`]): another account's answer is its own, so
-    /// that sent again from there, it has gone (#2965). `None` while it never left its account.
+    /// The account that sent it, of a message kept as sent ([`Message::sent_kept`]): another
+    /// account's answer is its own, so that moved there and sent again, it has gone (#2965). `None`
+    /// when an earlier build kept it: the account it lies in, until it leaves ([`Message::lies_in`]).
     /// Beside `sent_kept`, not in its place, so that a mailbox opens in a build that knows only
     /// that one, and what such a build saved keeps its meaning (CodeRabbit on #3307).
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
@@ -925,6 +925,7 @@ impl Message {
         // Kept as sent by the account it was sent from, it is not another account's (#2211 review):
         // that one's server files no copy of it to take it for, nor to delete when it goes.
         self.sent_clear &= account == self.account;
+        // (One an earlier build kept: it says so now, as any kept since does from the start.)
         if self.sent_kept && account != self.account {
             self.sent_kept_by.get_or_insert(self.account);
         }

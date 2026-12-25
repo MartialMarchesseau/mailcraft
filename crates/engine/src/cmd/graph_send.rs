@@ -412,7 +412,7 @@ pub fn send_done_at(
             {
                 m.lies_in(sent_items, account, 0, None);
                 (m.draft, m.server_draft, m.server, m.held, m.sending, m.read) = (false, None, None, String::new(), false, true);
-                (m.sent_here, m.sent_kept, m.sent_kept_by) = (true, true, None);
+                (m.sent_here, m.sent_kept, m.sent_kept_by) = (true, true, Some(account));
                 if let Some(id) = filed_as {
                     // The name the server knows it by, which a reply to it will carry.
                     m.message_id = id.to_string();

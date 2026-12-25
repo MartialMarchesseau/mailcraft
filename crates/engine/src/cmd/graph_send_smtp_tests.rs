@@ -627,17 +627,17 @@ fn a_kept_message_is_saved_as_an_earlier_build_reads_it_and_read_as_it_saved_it(
     let id = queue_reply(&mut s, account, false);
     asked(&mut s, account);
     answered(&mut s, account, id, SendOutcome::Sent, "");
-    let saved = |s: &Session| serde_json::to_value(s.mailbox.message(id).unwrap()).unwrap();
-    let never_left = saved(&s);
-    assert_eq!((never_left.get("sentKept"), never_left.get("sentKeptBy")), (Some(&json!(true)), None), "as an earlier build saved it");
-    let earlier: Message = serde_json::from_value(never_left).unwrap();
-    assert!(earlier.kept_as_sent_by(account));
+    let mut saved = serde_json::to_value(s.mailbox.message(id).unwrap()).unwrap();
+    assert_eq!((saved.get("sentKept"), saved.get("sentKeptBy")), (Some(&json!(true)), Some(&json!(account))));
+    // As an earlier build saved it: kept by the account it lies in, which it says once it leaves.
+    saved.as_object_mut().unwrap().remove("sentKeptBy");
+    let earlier: Message = serde_json::from_value(saved).unwrap();
+    assert!(earlier.sent_kept_by.is_none() && earlier.kept_as_sent_by(account));
+    *s.mailbox.message_mut(id).unwrap() = earlier;
     let (jmap, away) = jmap_folder(&mut s, FolderKind::Inbox);
     s.run("mail.move", &json!({"id": id, "folder": away})).unwrap();
-    let left = saved(&s);
-    assert_eq!((left.get("sentKept"), left.get("sentKeptBy")), (Some(&json!(true)), Some(&json!(account))));
-    let left: Message = serde_json::from_value(left).unwrap();
-    assert!(left.sent_kept && !left.kept_as_sent_by(jmap) && !left.kept_as_sent_by(account), "it lies in the other account");
+    let left = s.mailbox.message(id).unwrap();
+    assert!(left.sent_kept && left.sent_kept_by == Some(account) && !left.kept_as_sent_by(jmap));
 }
 
 /// #2952 review: a message with no Message-ID (one imported, sent from the Outbox) is kept under
