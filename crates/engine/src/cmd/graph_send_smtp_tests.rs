@@ -572,6 +572,53 @@ fn an_answer_that_a_message_went_taken_in_twice_changes_nothing() {
     }
 }
 
+/// A JMAP account beside the personal one, and its folder of `kind`.
+fn jmap_folder(s: &mut Session, kind: FolderKind) -> (Id, Id) {
+    let known = s.mailbox.accounts.iter().find(|a| a.kind == mailcraft_model::AccountKind::Jmap).map(|a| a.id);
+    let account = known.unwrap_or_else(|| {
+        let id = s.run("account.add", &json!({"email": "ada@jmap.example"})).unwrap()["id"].as_u64().unwrap();
+        s.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Jmap;
+        id
+    });
+    (account, s.mailbox.folder_of_kind(account, kind).unwrap())
+}
+
+/// #2965: a message kept as sent, moved to another account and sent again from there: that
+/// account's answer is its own, not the first one again, so it isn't left to be sent twice.
+#[test]
+fn a_kept_message_sent_again_from_another_account_is_not_offered_twice() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    let (jmap, inbox) = jmap_folder(&mut s, FolderKind::Inbox);
+    let (_, outbox) = jmap_folder(&mut s, FolderKind::Outbox);
+    s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
+    s.run("mail.move", &json!({"id": id, "folder": outbox})).unwrap();
+    s.run("mail.sendAgain", &json!({"id": id})).unwrap();
+    let offered = |s: &Session| super::graph_send::sends(s, jmap).iter().any(|up| up.message == id);
+    assert!(offered(&s), "it is to be sent");
+    let done = SendDone { message: id, outcome: SendOutcome::Sent, ..Default::default() };
+    super::graph_send::send_done(&mut s.mailbox, jmap, &done, Default::default(), &mut Vec::new());
+    assert!(!offered(&s), "it went: the next run must not send it again");
+}
+
+/// #2965: moved to another account and back, the message still knows that its answer was taken
+/// in: the same answer again leaves it, and where its owner put it, alone.
+#[test]
+fn an_answer_taken_in_twice_leaves_a_message_moved_away_and_back_alone() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    let (_, away) = jmap_folder(&mut s, FolderKind::Inbox);
+    let back = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    s.run("mail.move", &json!({"id": id, "folder": away})).unwrap();
+    s.run("mail.move", &json!({"id": id, "folder": back})).unwrap();
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    assert!(s.mailbox.message(id).is_some_and(|m| m.folder == back), "{:?}", s.mailbox.message(id).map(|m| m.folder));
+}
+
 /// #2952 review: a message with no Message-ID (one imported, sent from the Outbox) is kept under
 /// the one Outlook.com gave it, which its copy has: taken for it, not added beside it.
 #[test]

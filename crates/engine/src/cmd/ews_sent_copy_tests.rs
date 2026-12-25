@@ -572,7 +572,7 @@ fn where_the_owner_puts_a_message_does_not_say_whether_its_answer_was_taken_in()
     let sent = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
     s.run("mail.move", &json!({"id": id, "folder": sent})).unwrap();
     went(&mut s, account, id);
-    assert!(s.mailbox.message(id).is_some_and(|m| m.sent_kept && m.sent_here), "the first answer is taken in");
+    assert!(s.mailbox.message(id).is_some_and(|m| m.sent_kept == Some(account) && m.sent_here), "the first answer is taken in");
     let deleted = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
     s.run("mail.move", &json!({"id": id, "folder": deleted})).unwrap();
     went(&mut s, account, id);

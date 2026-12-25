@@ -543,7 +543,7 @@ fn message() -> impl Strategy<Value = Message> {
             read_header_cut: false,
             fresh_stamps: false,
             sent_clear: false,
-            sent_kept: false,
+            sent_kept: None,
             sent_moved_from: None,
             hops_kept: false,
             results_ends_kept: false,

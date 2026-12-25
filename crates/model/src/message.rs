@@ -724,11 +724,13 @@ pub struct Message {
     /// False when not known: never kept.
     #[serde(skip_serializing_if = "is_false")]
     pub sent_clear: bool,
-    /// Kept here as what was sent ([`Message::sent_clear`]): the answer that it went was taken in,
-    /// and the same answer again changes nothing, wherever the message lies by then (#2964
-    /// review). False again once it is handed to a run to be sent, and for a copy of it.
-    #[serde(skip_serializing_if = "is_false")]
-    pub sent_kept: bool,
+    /// The account that sent it, of a message kept here as what was sent ([`Message::sent_clear`]):
+    /// its answer that it went was taken in, and the same answer again changes nothing, wherever
+    /// the message lies by then (#2964 review), moved to another account and back included.
+    /// Another account's answer is its own: sent again from there, it has gone (#2965). `None`
+    /// again once it is handed to a run to be sent, and for a copy of it.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub sent_kept: Option<Id>,
     /// The account that kept it as sent ([`Message::sent_clear`]) and that it was moved out of
     /// before its server's copy was listed: that copy is this message's, and goes with it
     /// ([`crate::Mailbox::sent_copies_unwanted`]), not with another copy here of the same
