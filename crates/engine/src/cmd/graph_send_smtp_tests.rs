@@ -619,6 +619,27 @@ fn an_answer_taken_in_twice_leaves_a_message_moved_away_and_back_alone() {
     assert!(s.mailbox.message(id).is_some_and(|m| m.folder == back), "{:?}", s.mailbox.message(id).map(|m| m.folder));
 }
 
+/// CodeRabbit on #3307: what is saved of a message kept as sent opens in a build that knows only
+/// `sentKept`, a yes or no, and what such a build saved keeps its meaning, moved away since too.
+#[test]
+fn a_kept_message_is_saved_as_an_earlier_build_reads_it_and_read_as_it_saved_it() {
+    let (mut s, account) = personal();
+    let id = queue_reply(&mut s, account, false);
+    asked(&mut s, account);
+    answered(&mut s, account, id, SendOutcome::Sent, "");
+    let saved = |s: &Session| serde_json::to_value(s.mailbox.message(id).unwrap()).unwrap();
+    let never_left = saved(&s);
+    assert_eq!((never_left.get("sentKept"), never_left.get("sentKeptBy")), (Some(&json!(true)), None), "as an earlier build saved it");
+    let earlier: Message = serde_json::from_value(never_left).unwrap();
+    assert!(earlier.kept_as_sent_by(account));
+    let (jmap, away) = jmap_folder(&mut s, FolderKind::Inbox);
+    s.run("mail.move", &json!({"id": id, "folder": away})).unwrap();
+    let left = saved(&s);
+    assert_eq!((left.get("sentKept"), left.get("sentKeptBy")), (Some(&json!(true)), Some(&json!(account))));
+    let left: Message = serde_json::from_value(left).unwrap();
+    assert!(left.sent_kept && !left.kept_as_sent_by(jmap) && !left.kept_as_sent_by(account), "it lies in the other account");
+}
+
 /// #2952 review: a message with no Message-ID (one imported, sent from the Outbox) is kept under
 /// the one Outlook.com gave it, which its copy has: taken for it, not added beside it.
 #[test]

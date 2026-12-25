@@ -208,10 +208,10 @@ pub fn note_sends(s: &mut Session, sends: &[SendUp]) {
         let clear = send.mime.as_ref().is_some_and(|m| m.sign_with.is_none() && m.encrypt_with.is_none() && m.encrypt != Some(true));
         // (Not one a run already carries: its answer is taken in by what that run was sent with,
         // whatever a later request, which the window may yet drop, would decide.)
-        if s.mailbox.message(send.message).is_some_and(|m| !m.sending && (m.sent_clear != clear || m.sent_kept.is_some()))
+        if s.mailbox.message(send.message).is_some_and(|m| !m.sending && (m.sent_clear != clear || m.sent_kept))
             && let Ok(m) = s.mailbox.message_mut(send.message)
         {
-            (m.sent_clear, m.sent_kept) = (clear, None);
+            (m.sent_clear, m.sent_kept, m.sent_kept_by) = (clear, false, None);
             s.dirty = true;
         }
     }
@@ -253,7 +253,7 @@ pub fn send_done(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcraft
 /// in: its owner may have filed it elsewhere since (the Outbox included, until a run is to send it
 /// again: [`note_sends`]), or put it in Sent Items while it was being sent.
 fn taken_as_sent(mb: &Mailbox, account: Id, message: Id) -> bool {
-    mb.message(message).is_some_and(|m| m.account == account && m.sent_kept == Some(account) && !m.sending)
+    mb.message(message).is_some_and(|m| m.kept_as_sent_by(account) && !m.sending)
 }
 
 /// [`send_done`] at `now`: a message's follow-up reminder set as "after so many days" counts them
@@ -412,7 +412,7 @@ pub fn send_done_at(
             {
                 m.lies_in(sent_items, account, 0, None);
                 (m.draft, m.server_draft, m.server, m.held, m.sending, m.read) = (false, None, None, String::new(), false, true);
-                (m.sent_here, m.sent_kept) = (true, Some(account));
+                (m.sent_here, m.sent_kept, m.sent_kept_by) = (true, true, None);
                 if let Some(id) = filed_as {
                     // The name the server knows it by, which a reply to it will carry.
                     m.message_id = id.to_string();

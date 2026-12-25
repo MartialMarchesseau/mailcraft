@@ -152,7 +152,7 @@ impl Mailbox {
     pub(super) fn copy_to_come(&self, id: Id) -> Option<(Id, String)> {
         self.message(id)
             .filter(|m| m.sent_clear && m.server.is_none() && !m.message_id.is_empty())
-            .filter(|m| m.sent_kept == Some(m.account) || self.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
+            .filter(|m| m.sent_kept || self.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
             .map(|m| (m.account, m.message_id.clone()))
     }
 
