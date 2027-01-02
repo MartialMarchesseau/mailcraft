@@ -204,8 +204,16 @@ fn behind_a_more_menu_they_are_greyed_entries() {
                         app(case, something),
                     );
                     h.run_steps(2);
-                    let greyed = h.get_by(|n| n.label().is_some_and(|l| l.starts_with(&name))).accesskit_node().is_disabled();
-                    assert_eq!(greyed, !something, "{} › {}, classic {classic}: {key}", case.module, case.tab);
+                    let at = format!("{} › {}, classic {classic}: {key}", case.module, case.tab);
+                    let entry = h.get_by(|n| n.label().is_some_and(|l| l.starts_with(&name)));
+                    let (greyed, pos) = (entry.accesskit_node().is_disabled(), entry.rect().center());
+                    assert_eq!(greyed, !something, "{at}");
+                    h.event(egui::Event::PointerMoved(pos));
+                    for _ in 0..40 {
+                        h.step();
+                    }
+                    let why = format!("Not available: {}", case.reason);
+                    assert_eq!(h.query_by_label_contains(&why).is_some(), greyed, "{at}: the reason");
                 }
             }
         }
@@ -226,4 +234,22 @@ fn what_is_named_is_asked_about_with_nothing_selected() {
     let own = a.session.mailbox.folders.iter().find(|f| !f.fixed()).unwrap().id;
     a.run("folder.rename", json!({"id": own})).unwrap();
     assert!(matches!(a.dialog, Some(crate::dialogs::Dialog::Folder { mode: crate::dialogs::FolderMode::Rename { id }, .. }) if id == own));
+}
+
+/// Rename Folder on a folder that isn't there, or that keeps its name, is refused: no question is
+/// said to be waiting, whichever folder is in view.
+#[test]
+fn a_folder_that_cant_be_renamed_is_refused_not_asked_about() {
+    for own_in_view in [false, true] {
+        let mut a = app(&CASES[3], own_in_view);
+        let inbox = a.session.mailbox.folders.iter().find(|f| f.kind == mailcraft_model::FolderKind::Inbox).unwrap().id;
+        let mut named = vec![json!(999_999)];
+        if !own_in_view {
+            named.push(json!(inbox));
+        }
+        for id in named {
+            let said = a.run("folder.rename", json!({"id": id}));
+            assert!(said.is_err() && a.dialog.is_none(), "own folder in view {own_in_view}, {id}: {said:?}");
+        }
+    }
 }

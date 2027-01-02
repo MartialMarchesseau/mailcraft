@@ -350,10 +350,17 @@ pub(crate) fn submenu(ui: &mut Ui, app: &mut MailApp, name: String, menu: Menu) 
 /// An entry of a menu whose own menu can't be opened now: greyed, saying when hovered why
 /// `command`, the one it stands for, can't run.
 fn greyed_entry(ui: &mut Ui, app: &MailApp, name: String, command: Option<&str>) {
-    let reason = command.and_then(|c| app.session.registry.get(c)).and_then(|spec| (spec.enabled)(&app.session));
     let entry = ui.add_enabled(false, egui::Button::new(name).min_size(vec2(190.0, 0.0)));
-    if let Some(reason) = reason {
-        entry.on_disabled_hover_text(crate::i18n::fmt(tl!("Not available: {reason}"), &[("reason", tl!(reason))]));
+    if let Some(command) = command {
+        why_greyed(app, entry, command);
+    }
+}
+
+/// An entry of a menu, saying when it is greyed and hovered why `command` can't run.
+fn why_greyed(app: &MailApp, entry: egui::Response, command: &str) -> egui::Response {
+    match app.session.registry.get(command).and_then(|spec| (spec.enabled)(&app.session)) {
+        Some(reason) => entry.on_disabled_hover_text(crate::i18n::fmt(tl!("Not available: {reason}"), &[("reason", tl!(reason))])),
+        None => entry,
     }
 }
 
@@ -2478,7 +2485,8 @@ fn entry(ui: &mut Ui, app: &mut MailApp, item: &Item) {
     if !key.is_empty() {
         button = button.shortcut_text(key);
     }
-    if ui.add_enabled(enabled, button).clicked() {
+    let entry = ui.add_enabled(enabled, button);
+    if why_greyed(app, entry, id).clicked() {
         run_ribbon_command(app, ui, id, params);
         ui.close();
     }

@@ -3659,7 +3659,12 @@ impl MailApp {
     /// the new name) though it is greyed for what is in view: the call names what it acts on, such
     /// as a message while none is selected (#3774).
     pub(crate) fn asks_of_named(&self, id: &str, params: &Value) -> bool {
-        (mailcraft_engine::print::prints(id) || id == "folder.rename") && !self.held() && self.session.names_target(id, params)
+        let asks = match id {
+            // (One that isn't there, or that keeps its name, is refused by the command.)
+            "folder.rename" => mailcraft_engine::p::id(params, "id").and_then(|f| self.session.mailbox.folder(f)).is_some_and(|f| !f.fixed()),
+            _ => mailcraft_engine::print::prints(id),
+        };
+        asks && !self.held() && self.session.names_target(id, params)
     }
 
     /// Whether a command exists and is enabled.
@@ -3900,7 +3905,10 @@ impl MailApp {
             let asked = self.ask_in(dialog, name)?;
             // Folder Properties (Task Recurrence too) asks the engine first: when the engine refuses, there is no
             // dialog, and the command runs below so that the refusal is said as any command's is.
-            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "taskRecurrence" | "snooze") {
+            // So does Rename Folder of a folder that isn't there.
+            if self.dialog.is_some()
+                || !matches!(name, "folder" | "folderProperties" | "wordCount" | "print" | "senders" | "taskRecurrence" | "snooze")
+            {
                 return Ok(asked);
             }
         }
