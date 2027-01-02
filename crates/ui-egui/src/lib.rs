@@ -3649,11 +3649,22 @@ impl MailApp {
         }
     }
 
+    /// Whether nothing runs now: the mailbox the window starts with is being read, or MailCraft's
+    /// data removed.
+    fn held(&self) -> bool {
+        self.opening.is_some() || self.data_removal.is_some()
+    }
+
+    /// Whether Print, Save as PDF or Rename Folder asks its question (the printer, where to save,
+    /// the new name) though it is greyed for what is in view: the call names what it acts on, such
+    /// as a message while none is selected (#3774).
+    pub(crate) fn asks_of_named(&self, id: &str, params: &Value) -> bool {
+        (mailcraft_engine::print::prints(id) || id == "folder.rename") && !self.held() && self.session.names_target(id, params)
+    }
+
     /// Whether a command exists and is enabled.
     pub fn enabled(&self, id: &str) -> bool {
-        // Nothing runs while the mailbox the window starts with is read, or MailCraft's data is
-        // being removed.
-        if self.opening.is_some() || self.data_removal.is_some() {
+        if self.held() {
             return false;
         }
         match self.session.registry.get(id) {
@@ -3868,7 +3879,7 @@ impl MailApp {
             return r;
         }
         if let Some(name) = dialogs::input_dialog(id, &params)
-            && self.enabled(id)
+            && (self.enabled(id) || self.asks_of_named(id, &params))
         {
             // An appointment or a meeting has a window of its own to be filled in.
             if let Some(opened) = windows::open_form(self, name, &params) {
